@@ -1,9 +1,21 @@
 {
+  "name": "shunkpa-tv",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Shunkpa TV static site with Vercel serverless API and Supabase persistence",
   "dependencies": {
-    "@prisma/client": "^7.9.1",
-    "dotenv": "^17.4.2"
+    "@supabase/supabase-js": "^2.57.4",
+    "formidable": "^3.5.4"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "vercel dev"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "devDependencies": {
-    "prisma": "^7.9.1"
+    "@babel/core": "^7.29.7",
+    "@babel/preset-react": "^7.29.7"
   }
 }

@@ -5,62 +5,17 @@ const HERO_SRC = "assets/images/hero-image.jpg";
 
 const CATEGORIES = ["Photography","Videography","Events","Podcast","Media Training"];
 const SERVICES = ["Podcast Production","Event Coverage","Photography","Videography","Media Training","Other"];
-const ADMIN_USER = "admin";
-const ADMIN_PASS = "Shunkpa2026";
+const API_BASE = "/api";
 
-/* ---------- storage helpers ----------
-   Uses window.storage when available (e.g. if this project is ever
-   embedded back into a Claude artifact). When running standalone —
-   opened directly in a browser, hosted on GitHub Pages, etc. —
-   window.storage will not exist, so this falls back to localStorage
-   with the same get/set interface. This keeps the app fully
-   functional outside the Claude environment. */
-const hasClaudeStorage = typeof window !== "undefined" && !!window.storage;
-
-const localStorageShim = {
-  async get(key){
-    const raw = localStorage.getItem(key);
-    if(raw === null) throw new Error("not found");
-    return {key, value: raw};
-  },
-  async set(key, value){
-    localStorage.setItem(key, value);
-    return {key, value};
-  }
-};
-
-const storage = hasClaudeStorage ? window.storage : localStorageShim;
-
-async function loadKey(key, seed){
-  try{
-    const res = await storage.get(key, true);
-    if(res && res.value) return JSON.parse(res.value);
-    return seed;
-  }catch(e){
-    try{ await storage.set(key, JSON.stringify(seed), true); }catch(e2){}
-    return seed;
-  }
+async function api(path, options={}) {
+  const response = await fetch(API_BASE + path, { credentials:"same-origin", ...options });
+  let data = {};
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+  return data;
 }
-async function saveKey(key, value){
-  try{ await storage.set(key, JSON.stringify(value), true); return true; }
-  catch(e){ return false; }
-}
-
-/* ---------- seed content ---------- */
-function seedPortfolio(){
-  const grad = (a,b)=>`linear-gradient(135deg, ${a}, ${b})`;
-  const items = [
-    {id:"p1",title:"Damongo Heritage Festival",category:"Events",description:"Full-day multi-camera coverage of the annual Damongo heritage festival, capturing durbar processions, chieftaincy rites and community celebration.",coverImage:"",cover_gradient:grad("#E10011","#8a0009"),galleryImages:[],videoUrl:"",projectDate:"2026-02-14",location:"Damongo, Savannah Region",clientName:"Damongo Traditional Council",featured:true,published:true,sample:true},
-    {id:"p2",title:"Voices of the North — Podcast Series",category:"Podcast",description:"An eight-episode audio-visual podcast series spotlighting entrepreneurs and community leaders across the Savannah Region.",coverImage:"",cover_gradient:grad("#008136","#004a1e"),galleryImages:[],videoUrl:"",projectDate:"2026-01-22",location:"Damongo Studio",clientName:"Savannah Youth Network",featured:true,published:true,sample:true},
-    {id:"p3",title:"Larabanga Mosque Documentary Stills",category:"Photography",description:"Architectural and cultural photography series documenting one of West Africa's oldest mosques for a heritage tourism campaign.",coverImage:"",cover_gradient:grad("#FFBE00","#b98600"),galleryImages:[],videoUrl:"",projectDate:"2025-11-30",location:"Larabanga, Savannah Region",clientName:"Ghana Tourism Authority",featured:true,published:true,sample:true},
-    {id:"p4",title:"Mole National Park Promo Film",category:"Videography",description:"A cinematic promotional short highlighting wildlife, guided safaris and eco-lodging at Mole National Park.",coverImage:"",cover_gradient:grad("#14110F","#3a332b"),galleryImages:[],videoUrl:"",projectDate:"2025-10-12",location:"Mole National Park",clientName:"Mole Motel",featured:true,published:true,sample:true},
-    {id:"p5",title:"Presenter Bootcamp — Media Training",category:"Media Training",description:"A three-day intensive on-camera presenting and interview technique workshop for community radio presenters.",coverImage:"",cover_gradient:grad("#E10011","#FFBE00"),galleryImages:[],videoUrl:"",projectDate:"2025-09-05",location:"Damongo Studio",clientName:"Savannah Regional Radio",featured:true,published:true,sample:true},
-    {id:"p6",title:"Chief's Palace Wedding",category:"Events",description:"Traditional and white wedding coverage blending documentary photography with cinematic same-day highlight editing.",coverImage:"",cover_gradient:grad("#008136","#FFBE00"),galleryImages:[],videoUrl:"",projectDate:"2025-08-18",location:"Damongo",clientName:"Private Client",featured:true,published:true,sample:true},
-    {id:"p7",title:"Savannah Business Summit",category:"Events",description:"Corporate conference coverage including keynote sessions, panel discussion and delegate interviews.",coverImage:"",cover_gradient:grad("#3a332b","#14110F"),galleryImages:[],videoUrl:"",projectDate:"2025-07-02",location:"Damongo Conference Hall",clientName:"Savannah Regional Chamber",featured:false,published:true,sample:true},
-    {id:"p8",title:"Portrait Series: Faces of Damongo",category:"Photography",description:"A studio and street portrait series celebrating everyday life and character across Damongo township.",coverImage:"",cover_gradient:grad("#FFBE00","#E10011"),galleryImages:[],videoUrl:"",projectDate:"2025-05-20",location:"Damongo",clientName:"Personal Project",featured:false,published:true,sample:true},
-    {id:"p9",title:"Farmers Cooperative Brand Film",category:"Videography",description:"A short brand documentary telling the story of a shea butter farmers cooperative, from harvest to market.",coverImage:"",cover_gradient:grad("#004a1e","#008136"),galleryImages:[],videoUrl:"",projectDate:"2025-04-11",location:"Savannah Region",clientName:"Savannah Shea Cooperative",featured:false,published:true,sample:true},
-  ];
-  return items;
+function jsonOptions(method, body) {
+  return { method, headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) };
 }
 
 /* ---------- small icon set ---------- */
@@ -607,424 +562,95 @@ function AdminLogin({onLogin}){
   const [u,setU] = useState("");
   const [p,setP] = useState("");
   const [err,setErr] = useState("");
-  const submit = (e)=>{
-    e.preventDefault();
-    if(u===ADMIN_USER && p===ADMIN_PASS){ setErr(""); onLogin(); }
-    else setErr("Invalid username or password.");
+  const [submitting,setSubmitting] = useState(false);
+  const submit = async (e)=>{
+    e.preventDefault(); setErr(""); setSubmitting(true);
+    try { await api("/auth/login", jsonOptions("POST", {username:u,password:p})); await onLogin(); }
+    catch(error) { setErr(error.message); }
+    finally { setSubmitting(false); }
   };
   return (
-    <div className="login-shell">
-      <div className="login-card">
-        <img src={LOGO_SRC} alt="Shunkpa TV"/>
-        <h2>Admin Login</h2>
-        <p className="sub">Sign in to manage portfolio and bookings.</p>
-        {err && <div className="login-error">{err}</div>}
-        <form onSubmit={submit}>
-          <div className="field"><label>Username</label>
-            <input value={u} onChange={e=>setU(e.target.value)} placeholder="admin" autoFocus/>
-          </div>
-          <div className="field"><label>Password</label>
-            <input type="password" value={p} onChange={e=>setP(e.target.value)} placeholder="••••••••"/>
-          </div>
-          <button className="btn btn-primary btn-block" type="submit">Log In</button>
-        </form>
-        <div className="demo-note">
-          <strong>Demo credentials</strong> — Username: <code>admin</code> · Password: <code>Shunkpa2026</code><br/>
-          This is a front-end demo login. A production build needs real server-side authentication.
-        </div>
-      </div>
-    </div>
+    <div className="login-shell"><div className="login-card">
+      <img src={LOGO_SRC} alt="Shunkpa TV"/><h2>Admin Login</h2><p className="sub">Sign in to manage portfolio and bookings.</p>
+      {err && <div className="login-error">{err}</div>}
+      <form onSubmit={submit}>
+        <div className="field"><label>Username</label><input required value={u} onChange={e=>setU(e.target.value)} placeholder="Username" autoFocus/></div>
+        <div className="field"><label>Password</label><input required type="password" value={p} onChange={e=>setP(e.target.value)} placeholder="••••••••"/></div>
+        <button className="btn btn-primary btn-block" disabled={submitting} type="submit">{submitting?"Logging in...":"Log In"}</button>
+      </form>
+    </div></div>
   );
 }
 
 /* ---------- Image Upload Zone ---------- */
-function ImageUploadZone({multiple,onFiles,label}){
-  const [drag,setDrag] = useState(false);
-  const inputRef = useRef();
-  const handleFiles = (fileList)=>{
+function ImageUploadZone({multiple,onFiles,label,uploading}){
+  const [drag,setDrag] = useState(false); const inputRef = useRef();
+  const handleFiles = async (fileList)=>{
     const files = Array.from(fileList).filter(f=>f.type.startsWith("image/"));
-    if(files.length===0) return;
-    const readers = files.map(f=>new Promise((res)=>{
-      const r = new FileReader();
-      r.onload = ()=>res(r.result);
-      r.readAsDataURL(f);
-    }));
-    Promise.all(readers).then(onFiles);
+    if(files.length) await onFiles(files);
   };
-  return (
-    <div
-      className={"upload-zone"+(drag?" drag":"")}
-      onClick={()=>inputRef.current.click()}
-      onDragOver={(e)=>{e.preventDefault();setDrag(true);}}
-      onDragLeave={()=>setDrag(false)}
-      onDrop={(e)=>{e.preventDefault();setDrag(false);handleFiles(e.dataTransfer.files);}}
-    >
-      <Icon.upload/>
-      <p><strong>{label||"Click to upload"}</strong> or drag and drop {multiple?"images":"an image"} here</p>
-      <input ref={inputRef} type="file" accept="image/*" multiple={multiple} style={{display:"none"}} onChange={(e)=>{handleFiles(e.target.files);e.target.value="";}}/>
-    </div>
-  );
+  return <div className={"upload-zone"+(drag?" drag":"")} onClick={()=>!uploading&&inputRef.current.click()} onDragOver={e=>{e.preventDefault();setDrag(true);}} onDragLeave={()=>setDrag(false)} onDrop={async e=>{e.preventDefault();setDrag(false);if(!uploading) await handleFiles(e.dataTransfer.files);}}>
+    <Icon.upload/><p><strong>{uploading?"Uploading securely...":label||"Click to upload"}</strong> {uploading?"Please wait.":`or drag and drop ${multiple?"images":"an image"} here`}</p>
+    <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple={multiple} style={{display:"none"}} onChange={async e=>{await handleFiles(e.target.files);e.target.value="";}}/>
+  </div>;
 }
 
 /* ---------- Portfolio Form (Admin) ---------- */
 function emptyProject(){
   return {id:null,title:"",description:"",category:CATEGORIES[0],coverImage:"",galleryImages:[],videoUrl:"",projectDate:"",location:"",clientName:"",featured:false,published:true};
 }
-function PortfolioForm({initial,onSave,onCancel}){
-  const [f,setF] = useState(initial||emptyProject());
-  const upd = (k,v)=>setF({...f,[k]:v});
-  const submit = (e)=>{
-    e.preventDefault();
-    if(!f.title || !f.description){ return; }
-    onSave(f);
+function PortfolioForm({initial,onSave,onCancel,toast}){
+  const [f,setF] = useState(initial||emptyProject()); const [uploading,setUploading] = useState(false); const [saving,setSaving] = useState(false);
+  const upd = (k,v)=>setF(current=>({...current,[k]:v}));
+  const uploadFiles = async files => {
+    setUploading(true);
+    try {
+      const results = await Promise.all(files.map(async file=>{ const form = new FormData(); form.append("file",file); return api("/upload",{method:"POST",body:form}); }));
+      return results.map(result=>result.url);
+    } catch(error) { toast(error.message,"error"); throw error; } finally { setUploading(false); }
   };
-  return (
-    <form className="form-card" onSubmit={submit} style={{marginBottom:30}}>
-      <div className="form-row">
-        <div className="field"><label>Project Title <span className="req">*</span></label>
-          <input required value={f.title} onChange={e=>upd("title",e.target.value)} placeholder="e.g. Damongo Heritage Festival"/>
-        </div>
-        <div className="field"><label>Category</label>
-          <select value={f.category} onChange={e=>upd("category",e.target.value)}>
-            {CATEGORIES.map(c=>(<option key={c} value={c}>{c}</option>))}
-          </select>
-        </div>
-      </div>
-      <div className="field"><label>Description <span className="req">*</span></label>
-        <textarea required value={f.description} onChange={e=>upd("description",e.target.value)} placeholder="Short description of the project"/>
-      </div>
-      <div className="form-row">
-        <div className="field"><label>Project / Event Date</label>
-          <input type="date" value={f.projectDate} onChange={e=>upd("projectDate",e.target.value)}/>
-        </div>
-        <div className="field"><label>Location</label>
-          <input value={f.location} onChange={e=>upd("location",e.target.value)} placeholder="e.g. Damongo"/>
-        </div>
-      </div>
-      <div className="form-row">
-        <div className="field"><label>Client / Project Name</label>
-          <input value={f.clientName} onChange={e=>upd("clientName",e.target.value)} placeholder="Client name"/>
-        </div>
-        <div className="field"><label>Video URL</label>
-          <input value={f.videoUrl} onChange={e=>upd("videoUrl",e.target.value)} placeholder="https://youtube.com/..."/>
-        </div>
-      </div>
-
-      <div className="field">
-        <label>Cover Image</label>
-        {f.coverImage ? (
-          <div className="img-preview-row">
-            <div className="img-preview"><img src={f.coverImage} alt="cover"/><button type="button" onClick={()=>upd("coverImage","")}>×</button></div>
-          </div>
-        ) : (
-          <ImageUploadZone label="Upload cover image" onFiles={(imgs)=>upd("coverImage",imgs[0])}/>
-        )}
-      </div>
-
-      <div className="field">
-        <label>Gallery Images</label>
-        <ImageUploadZone multiple label="Upload gallery images" onFiles={(imgs)=>upd("galleryImages",[...f.galleryImages,...imgs])}/>
-        {f.galleryImages.length>0 &&
-          <div className="img-preview-row">
-            {f.galleryImages.map((g,i)=>(
-              <div className="img-preview" key={i}>
-                <img src={g} alt={"gallery "+i}/>
-                <button type="button" onClick={()=>upd("galleryImages",f.galleryImages.filter((_,idx)=>idx!==i))}>×</button>
-              </div>
-            ))}
-          </div>
-        }
-      </div>
-
-      <div className="form-row">
-        <div className="checkbox-row">
-          <input type="checkbox" id="featured" checked={f.featured} onChange={e=>upd("featured",e.target.checked)}/>
-          <label htmlFor="featured" style={{textTransform:"none",fontWeight:600,fontSize:14}}>Mark as Featured</label>
-        </div>
-        <div className="checkbox-row">
-          <input type="checkbox" id="published" checked={f.published} onChange={e=>upd("published",e.target.checked)}/>
-          <label htmlFor="published" style={{textTransform:"none",fontWeight:600,fontSize:14}}>Published (visible on site)</label>
-        </div>
-      </div>
-
-      <div style={{display:"flex",gap:12,marginTop:10}}>
-        <button className="btn btn-primary" type="submit">{f.id?"Save Changes":"Add Project"}</button>
-        <button className="btn btn-ghost" type="button" onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
-  );
+  const submit = async e=>{ e.preventDefault(); if(!f.title||!f.description||uploading) return; setSaving(true); try { await onSave(f); } finally { setSaving(false); } };
+  return <form className="form-card" onSubmit={submit} style={{marginBottom:30}}>
+    <div className="form-row"><div className="field"><label>Project Title <span className="req">*</span></label><input required value={f.title} onChange={e=>upd("title",e.target.value)} placeholder="e.g. Damongo Heritage Festival"/></div><div className="field"><label>Category</label><select value={f.category} onChange={e=>upd("category",e.target.value)}>{CATEGORIES.map(c=><option key={c} value={c}>{c}</option>)}</select></div></div>
+    <div className="field"><label>Description <span className="req">*</span></label><textarea required value={f.description} onChange={e=>upd("description",e.target.value)} placeholder="Short description of the project"/></div>
+    <div className="form-row"><div className="field"><label>Project / Event Date</label><input type="date" value={f.projectDate} onChange={e=>upd("projectDate",e.target.value)}/></div><div className="field"><label>Location</label><input value={f.location} onChange={e=>upd("location",e.target.value)} placeholder="e.g. Damongo"/></div></div>
+    <div className="form-row"><div className="field"><label>Client / Project Name</label><input value={f.clientName} onChange={e=>upd("clientName",e.target.value)} placeholder="Client name"/></div><div className="field"><label>Video URL</label><input value={f.videoUrl} onChange={e=>upd("videoUrl",e.target.value)} placeholder="https://youtube.com/..."/></div></div>
+    <div className="field"><label>Cover Image</label>{f.coverImage?<div className="img-preview-row"><div className="img-preview"><img src={f.coverImage} alt="cover"/><button type="button" onClick={()=>upd("coverImage","")}>×</button></div></div>:<ImageUploadZone uploading={uploading} label="Upload cover image" onFiles={async files=>{const urls=await uploadFiles(files.slice(0,1));upd("coverImage",urls[0]);}}/>}</div>
+    <div className="field"><label>Gallery Images</label><ImageUploadZone multiple uploading={uploading} label="Upload gallery images" onFiles={async files=>{const urls=await uploadFiles(files);upd("galleryImages",[...f.galleryImages,...urls]);}}/>{f.galleryImages.length>0&&<div className="img-preview-row">{f.galleryImages.map((g,i)=><div className="img-preview" key={g}><img src={g} alt={"gallery "+i}/><button type="button" onClick={()=>upd("galleryImages",f.galleryImages.filter((_,idx)=>idx!==i))}>×</button></div>)}</div>}</div>
+    <div className="form-row"><div className="checkbox-row"><input type="checkbox" id="featured" checked={f.featured} onChange={e=>upd("featured",e.target.checked)}/><label htmlFor="featured" style={{textTransform:"none",fontWeight:600,fontSize:14}}>Mark as Featured</label></div><div className="checkbox-row"><input type="checkbox" id="published" checked={f.published} onChange={e=>upd("published",e.target.checked)}/><label htmlFor="published" style={{textTransform:"none",fontWeight:600,fontSize:14}}>Published (visible on site)</label></div></div>
+    <div style={{display:"flex",gap:12,marginTop:10}}><button className="btn btn-primary" disabled={uploading||saving} type="submit">{saving?"Saving...":f.id?"Save Changes":"Add Project"}</button><button className="btn btn-ghost" type="button" onClick={onCancel}>Cancel</button></div>
+  </form>;
 }
 
 /* ---------- Admin Dashboard ---------- */
-function AdminDashboard({portfolio,setPortfolio,bookings,setBookings,onLogout,toast,persist}){
-  const [tab,setTab] = useState("overview");
-  const [showForm,setShowForm] = useState(false);
-  const [editing,setEditing] = useState(null);
-
-  const savePortfolio = async (list)=>{
-    setPortfolio(list);
-    const ok = await persist.savePortfolio(list);
-    if(!ok) toast("Saved locally — sync to storage failed.","error");
-  };
-  const saveBookings = async (list)=>{
-    setBookings(list);
-    const ok = await persist.saveBookings(list);
-    if(!ok) toast("Saved locally — sync to storage failed.","error");
-  };
-
-  const addOrUpdate = (proj)=>{
-    let list;
-    if(proj.id){
-      list = portfolio.map(p=>p.id===proj.id?proj:p);
-      toast("Project updated.");
-    }else{
-      list = [{...proj,id:"pf_"+Date.now()},...portfolio];
-      toast("Project added.");
-    }
-    savePortfolio(list);
-    setShowForm(false);
-    setEditing(null);
-  };
-  const deleteProject = (id)=>{
-    if(!window.confirm("Delete this project? This can't be undone.")) return;
-    savePortfolio(portfolio.filter(p=>p.id!==id));
-    toast("Project deleted.");
-  };
-  const togglePublish = (id)=>{
-    savePortfolio(portfolio.map(p=>p.id===id?{...p,published:!p.published}:p));
-  };
-  const updateBookingStatus = (id,status)=>{
-    saveBookings(bookings.map(b=>b.id===id?{...b,status}:b));
-    toast("Booking status updated.");
-  };
-  const deleteBooking = (id)=>{
-    if(!window.confirm("Delete this booking request?")) return;
-    saveBookings(bookings.filter(b=>b.id!==id));
-    toast("Booking deleted.");
-  };
-
-  const total = bookings.length;
-  const newCount = bookings.filter(b=>b.status==="New").length;
-  const confirmedCount = bookings.filter(b=>b.status==="Confirmed").length;
-  const completedCount = bookings.filter(b=>b.status==="Completed").length;
-
-  const navItems = [
-    ["overview","Dashboard","dash"],
-    ["portfolio","Portfolio","folder"],
-    ["bookings","Bookings","inbox"],
-    ["settings","Settings","settings"],
-  ];
-
-  return (
-    <div className="admin-shell">
-      <div className="admin-sidebar">
-        <div className="logo-wrap"><img src={LOGO_SRC} alt="Shunkpa TV"/></div>
-        {navItems.map(([id,label,icon])=>{
-          const I = Icon[icon];
-          return (
-            <div key={id} className={"admin-nav-item"+(tab===id?" active":"")} onClick={()=>{setTab(id);setShowForm(false);setEditing(null);}}>
-              <I/> {label}
-            </div>
-          );
-        })}
-        <div style={{marginTop:"auto",paddingTop:20}}>
-          <div className="admin-nav-item" onClick={onLogout}><Icon.logout/> Logout</div>
-        </div>
-      </div>
-
-      <div className="admin-main">
-        {tab==="overview" && (
-          <div>
-            <div className="admin-topbar"><h1>Dashboard</h1></div>
-            <div className="stat-grid">
-              <div className="stat-card"><div className="stat-bar" style={{background:"var(--red)"}}></div><div className="stat-num">{total}</div><div className="stat-lbl">Total Bookings</div></div>
-              <div className="stat-card"><div className="stat-bar" style={{background:"var(--gold)"}}></div><div className="stat-num">{newCount}</div><div className="stat-lbl">New Bookings</div></div>
-              <div className="stat-card"><div className="stat-bar" style={{background:"var(--green)"}}></div><div className="stat-num">{confirmedCount}</div><div className="stat-lbl">Confirmed</div></div>
-              <div className="stat-card"><div className="stat-bar" style={{background:"var(--ink)"}}></div><div className="stat-num">{completedCount}</div><div className="stat-lbl">Completed</div></div>
-            </div>
-            <div className="admin-panel">
-              <div className="admin-panel-head"><h2>Recent Booking Requests</h2></div>
-              {bookings.length===0 ? <p style={{color:"var(--stone)"}}>No bookings yet.</p> : (
-                <table>
-                  <thead><tr><th>Name</th><th>Service</th><th>Date</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {bookings.slice(0,5).map(b=>(
-                      <tr key={b.id}><td>{b.fullName}</td><td>{b.service}</td><td>{b.projectDate}</td><td><span className={"badge badge-"+b.status.toLowerCase()}>{b.status}</span></td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-            <div className="admin-panel" style={{marginTop:24}}>
-              <div className="admin-panel-head"><h2>Portfolio Summary</h2></div>
-              <p style={{color:"var(--stone)",fontSize:14,lineHeight:1.7}}>
-                {portfolio.length} total projects · {portfolio.filter(p=>p.published).length} published · {portfolio.filter(p=>p.featured).length} featured
-              </p>
-            </div>
-          </div>
-        )}
-
-        {tab==="portfolio" && (
-          <div>
-            <div className="admin-topbar">
-              <h1>Portfolio</h1>
-              {!showForm && <button className="btn btn-primary btn-sm" onClick={()=>{setEditing(null);setShowForm(true);}}>+ Add Project</button>}
-            </div>
-            {showForm && (
-              <PortfolioForm initial={editing} onSave={addOrUpdate} onCancel={()=>{setShowForm(false);setEditing(null);}}/>
-            )}
-            <div className="admin-panel">
-              <div className="admin-panel-head"><h2>All Projects ({portfolio.length})</h2></div>
-              {portfolio.length===0 ? <p style={{color:"var(--stone)"}}>No projects yet. Add your first one above.</p> : (
-                <table>
-                  <thead><tr><th></th><th>Title</th><th>Category</th><th>Status</th><th>Featured</th><th></th></tr></thead>
-                  <tbody>
-                    {portfolio.map(p=>(
-                      <tr key={p.id}>
-                        <td>{p.coverImage ? <img className="table-thumb" src={p.coverImage} alt=""/> : <div className="table-thumb" style={{background:p.cover_gradient||"var(--paper-dim)"}}></div>}</td>
-                        <td>{p.title}{p.sample && <span style={{marginLeft:8,fontSize:10,color:"var(--stone-light)",fontWeight:800,letterSpacing:0.5}}>SAMPLE</span>}</td>
-                        <td>{p.category}</td>
-                        <td><span className={"badge "+(p.published?"badge-pub":"badge-draft")}>{p.published?"Published":"Draft"}</span></td>
-                        <td>{p.featured?"Yes":"—"}</td>
-                        <td style={{whiteSpace:"nowrap"}}>
-                          <button className="icon-btn" title="Toggle publish" onClick={()=>togglePublish(p.id)}><Icon.eye/></button>
-                          <button className="icon-btn" title="Edit" onClick={()=>{setEditing(p);setShowForm(true);window.scrollTo(0,0);}}><Icon.edit/></button>
-                          <button className="icon-btn danger" title="Delete" onClick={()=>deleteProject(p.id)}><Icon.trash/></button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab==="bookings" && (
-          <div>
-            <div className="admin-topbar"><h1>Bookings</h1></div>
-            <div className="admin-panel">
-              <div className="admin-panel-head"><h2>All Booking Requests ({bookings.length})</h2></div>
-              {bookings.length===0 ? <p style={{color:"var(--stone)"}}>No booking requests yet.</p> : (
-                <table>
-                  <thead><tr><th>Name</th><th>Contact</th><th>Service</th><th>Date</th><th>Location</th><th>Status</th><th></th></tr></thead>
-                  <tbody>
-                    {bookings.map(b=>(
-                      <tr key={b.id}>
-                        <td>{b.fullName}</td>
-                        <td>{b.phone}<br/><span style={{color:"var(--stone)",fontSize:12}}>{b.email}</span></td>
-                        <td>{b.service}</td>
-                        <td>{b.projectDate}</td>
-                        <td>{b.location||"—"}</td>
-                        <td>
-                          <select className="status-select" value={b.status} onChange={e=>updateBookingStatus(b.id,e.target.value)}>
-                            {["New","Contacted","Confirmed","Completed","Cancelled"].map(s=>(<option key={s} value={s}>{s}</option>))}
-                          </select>
-                        </td>
-                        <td><button className="icon-btn danger" onClick={()=>deleteBooking(b.id)}><Icon.trash/></button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab==="settings" && (
-          <div>
-            <div className="admin-topbar"><h1>Settings</h1></div>
-            <div className="admin-panel">
-              <div className="admin-panel-head"><h2>About This Demo</h2></div>
-              <p style={{color:"var(--stone)",fontSize:14.5,lineHeight:1.8}}>
-                This admin dashboard is a front-end demo. Portfolio and booking data is saved to persistent browser-connected storage so it survives page reloads, but there is no real server, database or file storage behind it.
-                <br/><br/>
-                For a production deployment you would want: a real database (e.g. Postgres), server-side authentication with hashed passwords, cloud image storage (e.g. S3 or Cloudinary), and environment variables for all secrets — none of which should live in client-side code.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function AdminDashboard({portfolio,setPortfolio,bookings,setBookings,onLogout,toast}){
+  const [tab,setTab] = useState("overview"), [showForm,setShowForm] = useState(false), [editing,setEditing] = useState(null);
+  const addOrUpdate = async proj => { try { const data = proj.id ? await api(`/portfolio/${proj.id}`,jsonOptions("PUT",proj)) : await api("/portfolio",jsonOptions("POST",proj)); setPortfolio(list=>proj.id?list.map(p=>p.id===proj.id?data.portfolio:p):[data.portfolio,...list]); toast(proj.id?"Project updated in cloud.":"Project saved to cloud."); setShowForm(false);setEditing(null); } catch(error){toast(error.message,"error");throw error;} };
+  const deleteProject = async id => { if(!window.confirm("Delete this project? This can't be undone.")) return; try {await api(`/portfolio/${id}`,{method:"DELETE"});setPortfolio(list=>list.filter(p=>p.id!==id));toast("Project deleted from cloud.");}catch(error){toast(error.message,"error");} };
+  const togglePublish = async project => { try {const data=await api(`/portfolio/${project.id}`,jsonOptions("PUT",{...project,published:!project.published}));setPortfolio(list=>list.map(p=>p.id===project.id?data.portfolio:p));}catch(error){toast(error.message,"error");} };
+  const updateBookingStatus = async (id,status) => { try {const data=await api(`/bookings/${id}`,jsonOptions("PUT",{status}));setBookings(list=>list.map(b=>b.id===id?data.booking:b));toast("Booking status updated in cloud.");}catch(error){toast(error.message,"error");} };
+  const deleteBooking = async id => {if(!window.confirm("Delete this booking request?"))return;try{await api(`/bookings/${id}`,{method:"DELETE"});setBookings(list=>list.filter(b=>b.id!==id));toast("Booking deleted from cloud.");}catch(error){toast(error.message,"error");}};
+  const total=bookings.length,newCount=bookings.filter(b=>b.status==="New").length,confirmedCount=bookings.filter(b=>b.status==="Confirmed").length,completedCount=bookings.filter(b=>b.status==="Completed").length;
+  const navItems=[["overview","Dashboard","dash"],["portfolio","Portfolio","folder"],["bookings","Bookings","inbox"],["settings","Settings","settings"]];
+  return <div className="admin-shell"><div className="admin-sidebar"><div className="logo-wrap"><img src={LOGO_SRC} alt="Shunkpa TV"/></div>{navItems.map(([id,label,icon])=>{const I=Icon[icon];return <div key={id} className={"admin-nav-item"+(tab===id?" active":"")} onClick={()=>{setTab(id);setShowForm(false);setEditing(null);}}><I/> {label}</div>})}<div style={{marginTop:"auto",paddingTop:20}}><div className="admin-nav-item" onClick={onLogout}><Icon.logout/> Logout</div></div></div><div className="admin-main">
+    {tab==="overview"&&<div><div className="admin-topbar"><h1>Dashboard</h1></div><div className="stat-grid"><div className="stat-card"><div className="stat-bar" style={{background:"var(--red)"}}></div><div className="stat-num">{total}</div><div className="stat-lbl">Total Bookings</div></div><div className="stat-card"><div className="stat-bar" style={{background:"var(--gold)"}}></div><div className="stat-num">{newCount}</div><div className="stat-lbl">New Bookings</div></div><div className="stat-card"><div className="stat-bar" style={{background:"var(--green)"}}></div><div className="stat-num">{confirmedCount}</div><div className="stat-lbl">Confirmed</div></div><div className="stat-card"><div className="stat-bar" style={{background:"var(--ink)"}}></div><div className="stat-num">{completedCount}</div><div className="stat-lbl">Completed</div></div></div><div className="admin-panel"><div className="admin-panel-head"><h2>Recent Booking Requests</h2></div>{!bookings.length?<p style={{color:"var(--stone)"}}>No bookings yet.</p>:<table><thead><tr><th>Name</th><th>Service</th><th>Date</th><th>Status</th></tr></thead><tbody>{bookings.slice(0,5).map(b=><tr key={b.id}><td>{b.fullName}</td><td>{b.service}</td><td>{b.projectDate}</td><td><span className={"badge badge-"+b.status.toLowerCase()}>{b.status}</span></td></tr>)}</tbody></table>}</div></div>}
+    {tab==="portfolio"&&<div><div className="admin-topbar"><h1>Portfolio</h1>{!showForm&&<button className="btn btn-primary btn-sm" onClick={()=>{setEditing(null);setShowForm(true);}}>+ Add Project</button>}</div>{showForm&&<PortfolioForm initial={editing} onSave={addOrUpdate} onCancel={()=>{setShowForm(false);setEditing(null);}} toast={toast}/>}<div className="admin-panel"><div className="admin-panel-head"><h2>All Projects ({portfolio.length})</h2></div>{!portfolio.length?<p style={{color:"var(--stone)"}}>No projects yet. Add your first one above.</p>:<table><thead><tr><th></th><th>Title</th><th>Category</th><th>Status</th><th>Featured</th><th></th></tr></thead><tbody>{portfolio.map(project=><tr key={project.id}><td>{project.coverImage?<img className="table-thumb" src={project.coverImage} alt=""/>:<div className="table-thumb" style={{background:project.cover_gradient||"var(--paper-dim)"}}/>}</td><td>{project.title}</td><td>{project.category}</td><td><span className={"badge "+(project.published?"badge-pub":"badge-draft")}>{project.published?"Published":"Draft"}</span></td><td>{project.featured?"Yes":"—"}</td><td style={{whiteSpace:"nowrap"}}><button className="icon-btn" title="Toggle publish" onClick={()=>togglePublish(project)}><Icon.eye/></button><button className="icon-btn" title="Edit" onClick={()=>{setEditing(project);setShowForm(true);window.scrollTo(0,0);}}><Icon.edit/></button><button className="icon-btn danger" title="Delete" onClick={()=>deleteProject(project.id)}><Icon.trash/></button></td></tr>)}</tbody></table>}</div></div>}
+    {tab==="bookings"&&<div><div className="admin-topbar"><h1>Bookings</h1></div><div className="admin-panel"><div className="admin-panel-head"><h2>All Booking Requests ({bookings.length})</h2></div>{!bookings.length?<p style={{color:"var(--stone)"}}>No booking requests yet.</p>:<table><thead><tr><th>Name</th><th>Contact</th><th>Service</th><th>Date</th><th>Location</th><th>Status</th><th></th></tr></thead><tbody>{bookings.map(b=><tr key={b.id}><td>{b.fullName}</td><td>{b.phone}<br/><span style={{color:"var(--stone)",fontSize:12}}>{b.email}</span></td><td>{b.service}</td><td>{b.projectDate}</td><td>{b.location||"—"}</td><td><select className="status-select" value={b.status} onChange={e=>updateBookingStatus(b.id,e.target.value)}>{["New","Contacted","Confirmed","Completed","Cancelled"].map(status=><option key={status} value={status}>{status}</option>)}</select></td><td><button className="icon-btn danger" onClick={()=>deleteBooking(b.id)}><Icon.trash/></button></td></tr>)}</tbody></table>}</div></div>}
+    {tab==="settings"&&<div><div className="admin-topbar"><h1>Settings</h1></div><div className="admin-panel"><div className="admin-panel-head"><h2>Cloud storage enabled</h2></div><p style={{color:"var(--stone)",fontSize:14.5,lineHeight:1.8}}>Portfolio, booking, and media records are stored in the shared cloud database. Images are uploaded to Supabase Storage before a project can be saved. No browser storage is used as a production data source.</p></div></div>}
+  </div></div>;
 }
 
 /* ---------- Main App ---------- */
 function App(){
-  const [page,setPage] = useState("home");
-  const [portfolio,setPortfolio] = useState([]);
-  const [bookings,setBookings] = useState([]);
-  const [loading,setLoading] = useState(true);
-  const [activeProject,setActiveProject] = useState(null);
-  const [adminAuthed,setAdminAuthed] = useState(false);
-  const [toast,showToast] = useToast();
-
-  useEffect(()=>{
-    (async ()=>{
-      const [pf,bk] = await Promise.all([
-        loadKey("shunkpa-portfolio", seedPortfolio()),
-        loadKey("shunkpa-bookings", []),
-      ]);
-      setPortfolio(pf);
-      setBookings(bk);
-      setLoading(false);
-    })();
-  },[]);
-
-  const addBooking = async (data)=>{
-    const entry = {...data,id:"bk_"+Date.now(),status:"New",createdAt:new Date().toISOString()};
-    const list = [entry,...bookings];
-    setBookings(list);
-    const ok = await saveKey("shunkpa-bookings", list);
-    return true; // still show success even if sync fails, UX shouldn't block on storage
-  };
-
-  const persist = {
-    savePortfolio: (list)=>saveKey("shunkpa-portfolio", list),
-    saveBookings: (list)=>saveKey("shunkpa-bookings", list),
-  };
-
-  const go = (p)=>setPage(p);
-
-  let body;
-  if(page==="admin-login"){
-    body = <AdminLogin onLogin={()=>{setAdminAuthed(true);setPage("admin");}}/>;
-  } else if(page==="admin"){
-    if(!adminAuthed){ body = <AdminLogin onLogin={()=>{setAdminAuthed(true);}}/>; }
-    else{
-      body = <AdminDashboard portfolio={portfolio} setPortfolio={setPortfolio} bookings={bookings} setBookings={setBookings}
-               onLogout={()=>{setAdminAuthed(false);setPage("home");}} toast={showToast} persist={persist}/>;
-    }
-  } else {
-    body = (
-      <React.Fragment>
-        <Navbar page={page} go={go}/>
-        {page==="home" && <HomePage go={go} portfolio={portfolio} openProject={setActiveProject}/>}
-        {page==="portfolio" && <PortfolioPage portfolio={portfolio} openProject={setActiveProject} loading={loading}/>}
-        {page==="about" && <AboutPage/>}
-        {page==="contact" && <ContactPage go={go}/>}
-        {page==="booking" && <BookingPage addBooking={addBooking} toast={showToast}/>}
-        <Footer go={go}/>
-        <ProjectModal item={activeProject} onClose={()=>setActiveProject(null)}/>
-      </React.Fragment>
-    );
-  }
-
-  return (
-    <div>
-      {body}
-      {toast && <div className={"toast"+(toast.type==="error"?" error":"")}>{toast.msg}</div>}
-      {page!=="admin" && page!=="admin-login" && (
-        <button
-          onClick={()=>setPage("admin")}
-          title="Admin"
-          style={{position:"fixed",bottom:20,left:20,zIndex:500,width:40,height:40,borderRadius:"50%",background:"var(--ink)",color:"var(--white)",border:"none",display:"flex",alignItems:"center",justifyContent:"center",opacity:0.35,boxShadow:"var(--shadow-soft)"}}
-          onMouseEnter={(e)=>e.currentTarget.style.opacity=1}
-          onMouseLeave={(e)=>e.currentTarget.style.opacity=0.35}
-        ><Icon.gear/></button>
-      )}
-    </div>
-  );
+  const [page,setPage] = useState("home"), [portfolio,setPortfolio] = useState([]), [bookings,setBookings] = useState([]), [loading,setLoading] = useState(true), [activeProject,setActiveProject] = useState(null), [adminAuthed,setAdminAuthed] = useState(false); const [toast,showToast] = useToast();
+  const loadPublic = async ()=>{ const data=await api("/portfolio");setPortfolio(data.portfolio); };
+  const loadAdmin = async ()=>{ const [projects,bookingData]=await Promise.all([api("/portfolio?admin=1"),api("/bookings")]);setPortfolio(projects.portfolio);setBookings(bookingData.bookings); };
+  useEffect(()=>{(async()=>{try{await loadPublic();const session=await api("/auth/me");if(session.authenticated){setAdminAuthed(true);await loadAdmin();}}catch(error){showToast(error.message,"error");}finally{setLoading(false);}})();},[]);
+  const addBooking = async data=>{try{const result=await api("/bookings",jsonOptions("POST",data));setBookings(items=>[result.booking,...items]);return true;}catch(error){showToast(error.message,"error");return false;}};
+  const login=async()=>{await loadAdmin();setAdminAuthed(true);setPage("admin");};
+  const logout=async()=>{try{await api("/auth/logout",{method:"POST"});}finally{setAdminAuthed(false);setBookings([]);setPage("home");await loadPublic();}};
+  let body;if(page==="admin-login")body=<AdminLogin onLogin={login}/>;else if(page==="admin")body=adminAuthed?<AdminDashboard portfolio={portfolio} setPortfolio={setPortfolio} bookings={bookings} setBookings={setBookings} onLogout={logout} toast={showToast}/>:<AdminLogin onLogin={login}/>;else body=<React.Fragment><Navbar page={page} go={setPage}/>{page==="home"&&<HomePage go={setPage} portfolio={portfolio} openProject={setActiveProject}/>} {page==="portfolio"&&<PortfolioPage portfolio={portfolio} openProject={setActiveProject} loading={loading}/>} {page==="about"&&<AboutPage/>}{page==="contact"&&<ContactPage go={setPage}/>} {page==="booking"&&<BookingPage addBooking={addBooking} toast={showToast}/>}<Footer go={setPage}/><ProjectModal item={activeProject} onClose={()=>setActiveProject(null)}/></React.Fragment>;
+  return <div>{body}{toast&&<div className={"toast"+(toast.type==="error"?" error":"")}>{toast.msg}</div>}{page!=="admin"&&page!=="admin-login"&&<button onClick={()=>setPage("admin")} title="Admin" style={{position:"fixed",bottom:20,left:20,zIndex:500,width:40,height:40,borderRadius:"50%",background:"var(--ink)",color:"var(--white)",border:"none",display:"flex",alignItems:"center",justifyContent:"center",opacity:0.35,boxShadow:"var(--shadow-soft)"}} onMouseEnter={e=>e.currentTarget.style.opacity=1} onMouseLeave={e=>e.currentTarget.style.opacity=.35}><Icon.gear/></button>}</div>;
 }
 
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);

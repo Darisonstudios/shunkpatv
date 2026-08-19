@@ -24,3 +24,5 @@ node_modules/
 
 # Prisma generated files
 /generated/prisma
+# Vercel local project settings
+.vercel/

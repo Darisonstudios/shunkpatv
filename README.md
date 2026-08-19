@@ -1,94 +1,63 @@
 # Shunkpa TV Website
 
-A responsive website for **Shunkpa TV**, a media production company based in Damongo, Savannah Region, Ghana — offering podcast production, event coverage, photography, videography and media training.
+Shunkpa TV is a static React (CDN) front end with Vercel serverless API routes. The dashboard UI is unchanged, but production portfolio, booking, and media data now lives in **Supabase** rather than browser storage.
 
-This is a static, dependency-free front-end build: plain HTML, CSS, and React (loaded via CDN, no build step or `npm install` required). Open `index.html` and it runs.
-
-## Project structure
+## Production architecture
 
 ```
-shunkpa-tv-website/
-├── index.html              # Entry point — loads styles.css and app.js
-├── css/
-│   └── styles.css          # All styling (layout, components, responsive rules, animations)
-├── js/
-│   └── app.js               # All application logic (React components, pages, admin dashboard)
-├── assets/
-│   └── images/
-│       ├── shunkpa-tv-logo.png
-│       └── hero-image.jpg
-└── README.md
+Admin browser -> authenticated /api routes on Vercel -> Supabase Storage + Supabase Postgres
+Public browser -> /api/portfolio -> Supabase Postgres
 ```
 
-## Running it
+- Supabase Storage bucket: `shunkpa-media` (public read-only media URLs)
+- Supabase Postgres tables: `portfolio`, `bookings`, `media`
+- The browser never receives a database URL, Supabase service-role key, or admin password.
+- Image uploads are authenticated, validated (JPEG/PNG/WebP/GIF, maximum 4 MB), sent to `/api/upload`, placed in Supabase Storage, and registered in `media` before the project save can succeed.
+- There is **no localStorage, sessionStorage, `window.storage`, base64 image storage, UploadThing, or client-side database persistence**.
 
-No build tools, no `npm install`. Two options:
+## First deployment / migration
 
-**Option A — just open it**
-Double-click `index.html`, or open it directly in a browser.
+1. Create a Supabase project.
+2. Run `supabase/migrations/202608190001_shunkpa_tv.sql` in the Supabase SQL Editor. It only creates missing tables/indexes/bucket and is non-destructive.
+   - CLI alternative: `supabase db push` after linking the project.
+3. In Vercel, import this repository and set the environment variables below for **Production**, **Preview**, and **Development** as appropriate.
+4. Deploy. Vercel detects the `api/` serverless functions automatically.
 
-**Option B — serve it locally (recommended)**
-Some browsers restrict certain features (like `fetch`) when a page is opened via `file://`. Serving it avoids that:
+## Environment variables
+
+| Variable | Service | Production | Preview | Browser-safe? | Configure in |
+|---|---|---:|---:|---:|---|
+| `SUPABASE_URL` | Supabase | Required | Required for a working preview | Yes, but not used by this browser app | Vercel / `.env.local` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase | Required | Required for a working preview | **No** | Vercel / `.env.local` only |
+| `ADMIN_USERNAME` | Dashboard auth | Optional (defaults to `admin`) | Optional | No | Vercel / `.env.local` |
+| `ADMIN_PASSWORD` | Dashboard auth | Required | Required | **No** | Vercel / `.env.local` only |
+| `ADMIN_SESSION_SECRET` | Dashboard auth | Required | Required | **No** | Vercel / `.env.local` only |
+
+Generate `ADMIN_SESSION_SECRET` with `openssl rand -base64 48`. Use a long, unique `ADMIN_PASSWORD`; do not reuse the old demo password.
+
+### Obsolete variables / services
+
+`DATABASE_URL`, `DIRECT_URL`, `SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `UPLOADTHING_TOKEN`, `UPLOADTHING_APP_ID`, `UPLOADTHING_SECRET`, `UPLOADTHING_APP_URL`, `BLOB_READ_WRITE_TOKEN`, and `UPLOADING_TOKEN` are not used by this implementation and should not be configured for it. UploadThing and Prisma were incomplete scaffolding and are intentionally not used.
+
+## Local development
 
 ```bash
-# From the project folder:
-python3 -m http.server 8000
-# then visit http://localhost:8000
+npm install
+cp .env.example .env.local
+# Fill .env.local with server-only values; never commit it.
+npx vercel dev
 ```
 
-or with Node:
+Use the URL printed by Vercel. A normal static file server cannot run `/api` routes.
 
-```bash
-npx serve .
-```
+## Test checklist
 
-## Deploying
+1. Log in through the gear icon with the configured admin credentials.
+2. Add a project, select a supported image under 4 MB, and save it. The UI only reports success after upload and database insert succeed.
+3. Reload the dashboard: the project remains.
+4. Open the deployment in an incognito browser or phone: published projects appear from the shared database.
+5. Edit/publish/delete a project or change a booking status on one device, then refresh on another device to verify the shared result.
 
-Because this is a static site, it can be hosted anywhere that serves static files:
-- **GitHub Pages** — push this folder to a repo, enable Pages on the `main` branch (or a `/docs` folder), done.
-- **Netlify / Vercel** — drag-and-drop the folder, or connect the GitHub repo.
-- Any standard static file host or web server.
+## Security notes
 
-## Pages
-
-- **Home** — hero section, services, featured portfolio, "Why Choose Us", call to action
-- **Portfolio** — filterable project grid with a detail modal
-- **About** — mission, vision, values
-- **Contact** — contact info + form
-- **Booking** — booking request form
-- **Admin Dashboard** — accessible via the small gear icon in the bottom-left corner of any public page
-
-### Admin login (demo credentials)
-
-```
-Username: admin
-Password: Shunkpa2026
-```
-
-From the dashboard you can add/edit/delete portfolio projects (with drag-and-drop image upload), toggle featured/published status, and manage booking requests (status updates, deletion) with live stats.
-
-## Data persistence
-
-Portfolio and booking data is saved to the browser's `localStorage`, so changes made in the admin dashboard persist across page reloads on the same browser/device.
-
-**Important — this is a front-end demo, not a production backend.** There is no real database, no server-side authentication, and no cloud file storage:
-
-- `localStorage` is per-browser and per-device — data entered on one computer won't show up on another, and clearing browser data will erase it.
-- The admin password lives in the client-side JavaScript (`js/app.js`), which means it is not truly secure — anyone who inspects the source can find it.
-- Uploaded images are stored as base64 data inside `localStorage`, which has a much smaller capacity (a few MB) than real file storage.
-
-For a real production deployment, the recommended next step is rebuilding this on a proper stack (e.g. Next.js) with a real database, server-side authentication with hashed passwords, environment variables for all secrets, and cloud image storage (e.g. S3, Cloudinary, or Vercel Blob) — **Claude Code** is well suited for that build.
-
-## Brand
-
-| Color | Hex |
-|---|---|
-| Red | `#E10011` |
-| Gold | `#FFBE00` |
-| Green | `#008136` |
-
-Fonts: **Anton** (display/headlines), **Manrope** (body), loaded from Google Fonts.
-
-## License
-
-All rights reserved © 2026 Shunkpa TV.
+The former client-side demo password (`Shunkpa2026`) was exposed in the previous source. Treat it as compromised: replace it with a new `ADMIN_PASSWORD` in Vercel. No secret values are committed in this repository.
